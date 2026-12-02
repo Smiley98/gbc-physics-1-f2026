@@ -137,10 +137,6 @@ void DrawBody(PhysicsBody body, Color color)
     }
 }
 
-// 1. Update motion
-// 2. Detection collisions
-// 3. Resolve collisions --> apply velocity based on impulse, then apply mtv to position to prevent tunelling
-
 std::vector<HitPair> DetectCollisions(const std::vector<PhysicsBody>& bodies)
 {
     std::vector<HitPair> hits;
@@ -170,9 +166,6 @@ std::vector<HitPair> DetectCollisions(const std::vector<PhysicsBody>& bodies)
                 collision = HitTestCirclePlane(b->pos, b->collider.radius, a->pos, a->collider.normal, &mtv);
             }
 
-            // TODO -- update collision status using separate system
-            //a->collision = b->collision |= collision;
-
             if (collision)
             {
                 // Swap A and B if A is static because B MUST be dynamic
@@ -198,6 +191,34 @@ std::vector<HitPair> DetectCollisions(const std::vector<PhysicsBody>& bodies)
     return hits;
 }
 
+void ResolveCollisions(std::vector<HitPair> hits)
+{
+    // Velocity resolution
+    for (HitPair hit : hits)
+    {
+        // Follow the formula on line 174 to the end of the file to complete this section using friction and impulse:
+        // https://github.com/gszauer/GamePhysicsCookbook/blob/master/Code/RigidbodyVolume.cpp#L174
+    }
+
+    // DO NOT CHANGE ANY CODE BELOW HERE!
+    {
+        // Position resolution
+        for (HitPair hit : hits)
+        {
+            if (BodyIsInfiniteMass(*hit.b))
+            {
+                // Apply full mtv to A if be is static
+                hit.a->pos += hit.mtv;
+            }
+            else
+            {
+                // Apply 50% of mtv to A and 50% of mtv to B if both A and B are dynamic
+                hit.a->pos += hit.mtv * 0.5f;
+                hit.b->pos -= hit.mtv * 0.5f;
+            }
+        }
+    }
+}
 
 class Scene
 {
@@ -439,18 +460,12 @@ public:
         }
 
         std::vector<HitPair> hits = DetectCollisions(bodies);
+        ResolveCollisions(hits);
+
+        // "Hack" to see velocity-resolution in action.
+        // Filling in the "Velocity resolution" section for LE7 should remove the need for such hacks!
         for (HitPair hit : hits)
         {
-            if (BodyIsInfiniteMass(*hit.b))
-            {
-                hit.a->pos += hit.mtv;
-            }
-            else
-            {
-                hit.a->pos += hit.mtv * 0.5f;
-                hit.b->pos -= hit.mtv * 0.5f;
-            }
-
             if (hit.b->collider.type == COLLIDER_TYPE_PLANE)
             {
                 hit.a->vel = Vector2Reflect(hit.a->vel, Vector2Normalize(hit.mtv));
@@ -459,53 +474,6 @@ public:
             {
                 hit.a->vel *= -1.0f;
                 hit.b->vel *= -1.0f;
-            }
-        }
-    }
-
-    void OldUpdate()
-    {
-        for (size_t i = 0; i < bodies.size(); i++)
-        {
-            for (size_t j = i; j < bodies.size(); j++)
-            {
-                // Extra practice: change ball colour whenever it hits a wall!
-                PhysicsBody* a = &bodies[i];
-                PhysicsBody* b = &bodies[j];
-
-                // No point in testing for collision between two static bodies
-                if (FloatEquals(a->mass_inverse, 0.0f), FloatEquals(b->mass_inverse, 0.0f)) continue;
-
-                // Demo-specific hack so we don't deal with circle-circle collision
-                if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_CIRCLE) continue;
-
-                Vector2 mtv = Vector2Zeros;
-                bool collision = false;
-                if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_PLANE)
-                {
-                    collision = HitTestCirclePlane(a->pos, a->collider.radius, b->pos, b->collider.normal, &mtv);
-                }
-                if (a->collider.type == COLLIDER_TYPE_PLANE && b->collider.type == COLLIDER_TYPE_CIRCLE)
-                {
-                    collision = HitTestCirclePlane(b->pos, b->collider.radius, a->pos, a->collider.normal, &mtv);
-                }
-                a->collision = b->collision |= collision;
-
-                // Swap A and B if A is static because B MUST be dynamic
-                if (FloatEquals(a->mass_inverse, 0.0f))
-                {
-                    PhysicsBody* temp = a;  // Store the static entity
-                    a = b;                  // A is now the dynamic entity
-                    b = temp;               // B is now the static entity
-                }
-
-                // Apply mtv accordingly now that we've made some guarantees
-                // (This still isn't a generic algorithm, we're relying on the assumption that B is a plane)
-                // (Later we will make this generic once you've completed your LE5 so we have MTVs)
-                if (collision)
-                {
-                    a->vel = Vector2Reflect(a->vel, b->collider.normal);
-                }
             }
         }
     }
