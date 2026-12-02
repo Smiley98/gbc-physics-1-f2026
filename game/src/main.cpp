@@ -49,6 +49,19 @@ struct PhysicsBody
     Color color;
 };
 
+struct HitPair
+{
+    PhysicsBody* a;
+    PhysicsBody* b;
+    Vector2 mtv;
+};
+
+inline bool BodyIsInfiniteMass(PhysicsBody body)
+{
+    bool inf = FloatEquals(body.mass_inverse, 0.0f);
+    return inf;
+}
+
 inline float BodyMass(PhysicsBody body)
 {
     float mass = FloatEquals(body.mass_inverse, 0.0f) ? 0.0f : 1.0f / body.mass_inverse;
@@ -123,6 +136,68 @@ void DrawBody(PhysicsBody body, Color color)
         DrawLineEx(body.pos, body.pos + collider.normal * 50.0f, 2.0f, ORANGE);
     }
 }
+
+// 1. Update motion
+// 2. Detection collisions
+// 3. Resolve collisions --> apply velocity based on impulse, then apply mtv to position to prevent tunelling
+
+std::vector<HitPair> DetectCollisions(const std::vector<PhysicsBody>& bodies)
+{
+    std::vector<HitPair> hits;
+    for (size_t i = 0; i < bodies.size(); i++)
+    {
+        for (size_t j = i; j < bodies.size(); j++)
+        {
+            const PhysicsBody* a = &bodies[i];
+            const PhysicsBody* b = &bodies[j];
+
+            if (BodyIsInfiniteMass(*a) && BodyIsInfiniteMass(*b)) continue;
+            if (a->collider.type == COLLIDER_TYPE_PLANE && b->collider.type == COLLIDER_TYPE_PLANE) continue;
+
+            bool collision = false;
+            Vector2 mtv = Vector2Zeros;
+
+            if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_CIRCLE)
+            {
+                collision = HitTestCircles(a->pos, a->collider.radius, b->pos, b->collider.radius, &mtv);
+            }
+            if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_PLANE)
+            {
+                collision = HitTestCirclePlane(a->pos, a->collider.radius, b->pos, b->collider.normal, &mtv);
+            }
+            if (a->collider.type == COLLIDER_TYPE_PLANE && b->collider.type == COLLIDER_TYPE_CIRCLE)
+            {
+                collision = HitTestCirclePlane(b->pos, b->collider.radius, a->pos, a->collider.normal, &mtv);
+            }
+
+            // TODO -- update collision status using separate system
+            //a->collision = b->collision |= collision;
+
+            if (collision)
+            {
+                // Swap A and B if A is static because B MUST be dynamic
+                if (FloatEquals(a->mass_inverse, 0.0f))
+                {
+                    const PhysicsBody* temp = a;  // Store the static entity
+                    a = b;                  // A is now the dynamic entity
+                    b = temp;               // B is now the static entity
+                }
+
+                // Ensure mtv resolves A from B (points from B to A)
+                if (Vector2DotProduct(a->pos - b->pos, mtv) < 0.0f)
+                    mtv *= -1.0f;
+
+                HitPair hit{};
+                hit.a = (PhysicsBody*)a;
+                hit.b = (PhysicsBody*)b;
+                hit.mtv = mtv;
+                hits.push_back(hit);
+            }
+        }
+    }
+    return hits;
+}
+
 
 class Scene
 {
@@ -363,8 +438,33 @@ public:
             UpdateMotion(&body, dt);
         }
 
-        // TODO for lab -- make collision loop nice
-        // (Note that some balls get stuck in walls because LE5 is not yet applying the MTV)
+        std::vector<HitPair> hits = DetectCollisions(bodies);
+        for (HitPair hit : hits)
+        {
+            if (BodyIsInfiniteMass(*hit.b))
+            {
+                hit.a->pos += hit.mtv;
+            }
+            else
+            {
+                hit.a->pos += hit.mtv * 0.5f;
+                hit.b->pos -= hit.mtv * 0.5f;
+            }
+
+            if (hit.b->collider.type == COLLIDER_TYPE_PLANE)
+            {
+                hit.a->vel = Vector2Reflect(hit.a->vel, Vector2Normalize(hit.mtv));
+            }
+            else
+            {
+                hit.a->vel *= -1.0f;
+                hit.b->vel *= -1.0f;
+            }
+        }
+    }
+
+    void OldUpdate()
+    {
         for (size_t i = 0; i < bodies.size(); i++)
         {
             for (size_t j = i; j < bodies.size(); j++)
@@ -378,7 +478,7 @@ public:
 
                 // Demo-specific hack so we don't deal with circle-circle collision
                 if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_CIRCLE) continue;
-                
+
                 Vector2 mtv = Vector2Zeros;
                 bool collision = false;
                 if (a->collider.type == COLLIDER_TYPE_CIRCLE && b->collider.type == COLLIDER_TYPE_PLANE)
