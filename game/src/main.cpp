@@ -42,7 +42,7 @@ struct PhysicsBody
     float drag;
 
     float coeff_friction;
-    //float coeff_restitution; <-- LE7
+    float coeff_restitution;
 
     Collider collider;
     bool collision;
@@ -236,7 +236,7 @@ enum SceneType : int
     SCENE_CIRCLE_PLANE,
     SCENE_BALL_PIT,
     SCENE_FRICTION,
-    //SCENE_IMPULSE,    <-- Lab Exercise 7 
+    SCENE_IMPULSE,
     //SCENE_AABB,       <-- Lab Exercise 8
     SCENE_COUNT
 };
@@ -562,6 +562,64 @@ private:
     }
 };
 
+class ImpulseScene : public Scene
+{
+public:
+    void Load() final
+    {
+        {
+            PhysicsBody ground{};
+            ground.pos = { 400.0f, 600.0f };
+            ground.collider.type = COLLIDER_TYPE_PLANE;
+            ground.collider.normal = Vector2UnitY * -1.0f;
+            bodies.push_back(ground);
+        }
+
+        // LE7 TODO #1
+        // TODO -- add bouncy ball vs pool balls vs Galilean Cannon configurations here
+        // Consider making 3 separate initialization functions then reloading your scene accordingly to switch configurations
+        // Alternatively, you may make 3 separate scenes, do whatever's easiest to you!
+    }
+
+    void Unload() final
+    {
+        bodies.clear();
+    }
+
+    void Update(float dt) final
+    {
+        for (PhysicsBody& body : bodies)
+        {
+            body.collision = false;
+            UpdateMotion(&body, dt);
+        }
+
+        // LE7 TODO #2 Fill in the resolve velocity section within ResolveCollisions
+        // If done correctly, the 3 scenarious in #1 should behave as shown in the LE7 videos!
+        std::vector<HitPair> hits = DetectCollisions(bodies);
+
+        // Color based on collision status, otherwise DrawBody will render your body as BLANK (invisible) unless you've explicitly specified said body's color
+        for (HitPair hit : hits)
+            hit.a->collision = hit.b->collision = true;
+        for (PhysicsBody& body : bodies)
+            body.color = body.collision ? RED : GREEN;
+
+        
+        ResolveCollisions(hits);
+    }
+
+    void Draw() final
+    {
+        for (PhysicsBody& body : bodies)
+        {
+            DrawBody(body, body.color);
+        }
+    }
+
+private:
+    std::vector<PhysicsBody> bodies;
+};
+
 int main()
 {
     InitWindow(800, 800, "Physics-1");
@@ -572,13 +630,15 @@ int main()
     scene_names[SCENE_CIRCLES] = "Circle-Circle Test";
     scene_names[SCENE_CIRCLE_PLANE] = "Circle-Plane Test";
     scene_names[SCENE_BALL_PIT] = "Ball Pit";
-    scene_names[SCENE_FRICTION] = "Friction Test";
+    scene_names[SCENE_FRICTION] = "Friction Test (LE6)";
+    scene_names[SCENE_IMPULSE] = "Impulse Test (LE7)";
 
     Scene* scenes[SCENE_COUNT];
     scenes[SCENE_CIRCLES] = new CircleTestScene;
     scenes[SCENE_CIRCLE_PLANE] = new CirclePlaneTestScene;
     scenes[SCENE_BALL_PIT] = new BallPitScene;
     scenes[SCENE_FRICTION] = new FrictionScene;
+    scenes[SCENE_IMPULSE] = new ImpulseScene;
 
     int scene_index = SCENE_COUNT - 1;
     scenes[scene_index]->Load();
