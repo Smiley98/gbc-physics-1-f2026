@@ -31,6 +31,11 @@ struct Collider
 
 constexpr Vector2 GRAVITY = { 0.0f, 100.0f };
 
+
+struct PhysicsBody;
+struct PhysicsWorld;
+using CollisionCallback = void(*)(PhysicsBody* self, PhysicsBody* other, Vector2 mtv, PhysicsWorld& world);
+
 struct PhysicsBody
 {
     Vector2 pos;
@@ -45,8 +50,15 @@ struct PhysicsBody
     float coeff_restitution;
 
     Collider collider;
+    CollisionCallback on_collision;
+
     bool collision;
     Color color;
+};
+
+struct PhysicsWorld
+{
+    std::vector<PhysicsBody> entities;
 };
 
 struct HitPair
@@ -142,7 +154,7 @@ std::vector<HitPair> DetectCollisions(const std::vector<PhysicsBody>& bodies)
     std::vector<HitPair> hits;
     for (size_t i = 0; i < bodies.size(); i++)
     {
-        for (size_t j = i; j < bodies.size(); j++)
+        for (size_t j = i + 1; j < bodies.size(); j++)
         {
             const PhysicsBody* a = &bodies[i];
             const PhysicsBody* b = &bodies[j];
@@ -218,6 +230,26 @@ void ResolveCollisions(std::vector<HitPair> hits)
             }
         }
     }
+}
+
+void DispatchCollisionCallbacks(std::vector<HitPair> hits, PhysicsWorld& world)
+{
+    for (HitPair hit : hits)
+    {
+        if (hit.a->on_collision != nullptr)
+            hit.a->on_collision(hit.a, hit.b, hit.mtv, world);
+
+        if (hit.b->on_collision != nullptr)
+            hit.b->on_collision(hit.b, hit.a, hit.mtv, world);
+    }
+}
+
+void OnBallCollision(PhysicsBody* self, PhysicsBody* other, Vector2 mtv, PhysicsWorld& world)
+{
+    self->color.r = GetRandomValue(0, 255);
+    self->color.g = GetRandomValue(0, 255);
+    self->color.b = GetRandomValue(0, 255);
+    self->color.a = 255;
 }
 
 class Scene
@@ -396,7 +428,7 @@ public:
             wall_left.pos = { 0.0f, 400.0f };
             wall_left.collider.type = COLLIDER_TYPE_PLANE;
             wall_left.collider.normal = Vector2UnitX;
-            bodies.push_back(wall_left);
+            world.entities.push_back(wall_left);
         }
 
         {
@@ -404,7 +436,7 @@ public:
             wall_right.pos = { 800.0f, 400.0f };
             wall_right.collider.type = COLLIDER_TYPE_PLANE;
             wall_right.collider.normal = Vector2UnitX * -1.0f;
-            bodies.push_back(wall_right);
+            world.entities.push_back(wall_right);
         }
 
         {
@@ -412,7 +444,7 @@ public:
             wall_top.pos = { 400.0f, 0.0f };
             wall_top.collider.type = COLLIDER_TYPE_PLANE;
             wall_top.collider.normal = Vector2UnitY;
-            bodies.push_back(wall_top);
+            world.entities.push_back(wall_top);
         }
 
         {
@@ -420,13 +452,13 @@ public:
             wall_bottom.pos = { 400.0f, 800.0f };
             wall_bottom.collider.type = COLLIDER_TYPE_PLANE;
             wall_bottom.collider.normal = Vector2UnitY * -1.0f;
-            bodies.push_back(wall_bottom);
+            world.entities.push_back(wall_bottom);
         }
     }
 
     void Unload() final
     {
-        bodies.clear();
+        world.entities.clear();
     }
 
     void Update(float dt) final
@@ -438,29 +470,31 @@ public:
         {
             time = 0.0f;
 
-            PhysicsBody circle_light{};
-            circle_light.pos = { 400.0f, 400.0f };
-            circle_light.vel = Vector2Rotate(Vector2UnitY * -1.0f, GetRandomValue(-60, 60) * DEG2RAD) * 100.0f;
-            circle_light.mass_inverse = 1.0f;
-            circle_light.gravity_scale = 1.0f;
-            circle_light.drag = 1.0f;
-            circle_light.collider.type = COLLIDER_TYPE_CIRCLE;
-            circle_light.collider.radius = 20.0f;
-            circle_light.color.r = GetRandomValue(0, 255);
-            circle_light.color.g = GetRandomValue(0, 255);
-            circle_light.color.b = GetRandomValue(0, 255);
-            circle_light.color.a = 255;
-            bodies.push_back(circle_light);
+            PhysicsBody ball{};
+            ball.pos = { 400.0f, 400.0f };
+            ball.vel = Vector2Rotate(Vector2UnitY * -1.0f, GetRandomValue(-60, 60) * DEG2RAD) * 100.0f;
+            ball.mass_inverse = 1.0f;
+            ball.gravity_scale = 1.0f;
+            ball.drag = 1.0f;
+            ball.collider.type = COLLIDER_TYPE_CIRCLE;
+            ball.collider.radius = 20.0f;
+            ball.color.r = GetRandomValue(0, 255);
+            ball.color.g = GetRandomValue(0, 255);
+            ball.color.b = GetRandomValue(0, 255);
+            ball.color.a = 255;
+            ball.on_collision = OnBallCollision;
+            world.entities.push_back(ball);
         }
 
-        for (PhysicsBody& body : bodies)
+        for (PhysicsBody& body : world.entities)
         {
             body.collision = false;
             UpdateMotion(&body, dt);
         }
 
-        std::vector<HitPair> hits = DetectCollisions(bodies);
+        std::vector<HitPair> hits = DetectCollisions(world.entities);
         ResolveCollisions(hits);
+        DispatchCollisionCallbacks(hits, world);
 
         // "Hack" to see velocity-resolution in action.
         // Filling in the "Velocity resolution" section for LE7 should remove the need for such hacks!
@@ -480,14 +514,14 @@ public:
 
     void Draw() final
     {
-        for (PhysicsBody& body : bodies)
+        for (PhysicsBody& body : world.entities)
         {
             DrawBody(body, body.color);
         }
     }
 
 private:
-    std::vector<PhysicsBody> bodies;
+    PhysicsWorld world;
 };
 
 class FrictionScene : public Scene
