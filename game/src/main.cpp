@@ -250,6 +250,18 @@ void OnBallCollision(PhysicsBody* self, PhysicsBody* other, Vector2 mtv, Physics
     self->color.g = GetRandomValue(0, 255);
     self->color.b = GetRandomValue(0, 255);
     self->color.a = 255;
+
+    // Hack to change motion prior to Lab 7
+    {
+        if (other->collider.type == COLLIDER_TYPE_PLANE)
+        {
+            self->vel = Vector2Reflect(self->vel, Vector2Normalize(mtv));
+        }
+        else
+        {
+           self->vel *= -1.0f;
+        }
+    }
 }
 
 class Scene
@@ -487,29 +499,11 @@ public:
         }
 
         for (PhysicsBody& body : world.entities)
-        {
-            body.collision = false;
             UpdateMotion(&body, dt);
-        }
 
         std::vector<HitPair> hits = DetectCollisions(world.entities);
         ResolveCollisions(hits);
         DispatchCollisionCallbacks(hits, world);
-
-        // "Hack" to see velocity-resolution in action.
-        // Filling in the "Velocity resolution" section for LE7 should remove the need for such hacks!
-        for (HitPair hit : hits)
-        {
-            if (hit.b->collider.type == COLLIDER_TYPE_PLANE)
-            {
-                hit.a->vel = Vector2Reflect(hit.a->vel, Vector2Normalize(hit.mtv));
-            }
-            else
-            {
-                hit.a->vel *= -1.0f;
-                hit.b->vel *= -1.0f;
-            }
-        }
     }
 
     void Draw() final
