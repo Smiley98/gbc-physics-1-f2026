@@ -8,7 +8,10 @@
 
 bool HitTestPointOrientedBoundingBox(Vector2 point, Matrix obb_transform, Vector2 obb_half_extents)
 {
+    // 1) Transform point to obb's coordinate system
     point *= MatrixInvert(obb_transform);
+
+    // 2) Test point-aabb collision (local-space removes rotation, so collision simplifies to aabb about world-origin)
     bool collision =
         point.x >= -obb_half_extents.x && point.x <= obb_half_extents.x &&
         point.y >= -obb_half_extents.y && point.y <= obb_half_extents.y;
