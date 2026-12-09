@@ -6,24 +6,28 @@
 #include <vector>
 #include <cassert>
 
-//bool HitTestPointOrientedBoundingBox(Vector2 point, Vector2 obb_position, Vector2 obb_half_extents)
-//{
-//
-//}
+bool HitTestPointOrientedBoundingBox(Vector2 point, Matrix obb_transform, Vector2 obb_half_extents)
+{
+    point *= MatrixInvert(obb_transform);
+    bool collision =
+        point.x >= -obb_half_extents.x && point.x <= obb_half_extents.x &&
+        point.y >= -obb_half_extents.y && point.y <= obb_half_extents.y;
+    return collision;
+}
 
-void DrawOrientedBoundingBox(Matrix transform, Vector2 half_extents, float thick, Color color)
+void DrawOrientedBoundingBox(Matrix obb_transform, Vector2 obb_half_extents, float thick, Color color)
 {
     Vector2 vertices_local[4] =
     {
-        Vector2{ -half_extents.x, -half_extents.y },    // top-left
-        Vector2{ -half_extents.x,  half_extents.y },    // bottom-left
-        Vector2{ half_extents.x,  half_extents.y },     // bottom-right
-        Vector2{ half_extents.x, -half_extents.y }      // top-right
+        Vector2{ -obb_half_extents.x, -obb_half_extents.y },    // top-left
+        Vector2{ -obb_half_extents.x,  obb_half_extents.y },    // bottom-left
+        Vector2{ obb_half_extents.x,  obb_half_extents.y },     // bottom-right
+        Vector2{ obb_half_extents.x, -obb_half_extents.y }      // top-right
     };
 
     Vector2 vertices_world[4];
     for (int i = 0; i < 4; i++)
-        vertices_world[i] = vertices_local[i] * transform;
+        vertices_world[i] = vertices_local[i] * obb_transform;
 
     for (int i = 0; i < 4; i++)
     {
@@ -47,7 +51,11 @@ int main()
         BeginDrawing();
             ClearBackground(WHITE);
             DrawFPS(720, 10);
-            DrawOrientedBoundingBox(obb_transform, obb_extents, 4.0f, ORANGE);
+
+            Vector2 point = GetMousePosition();
+            bool collision = HitTestPointOrientedBoundingBox(point, obb_transform, obb_extents);
+            DrawOrientedBoundingBox(obb_transform, obb_extents, 4.0f, collision ? RED : GREEN);
+            DrawCircleV(point, 2.0f, collision ? RED : GREEN);
         EndDrawing();
     }
 
