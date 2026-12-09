@@ -6,7 +6,7 @@
 #include <vector>
 #include <cassert>
 
-bool HitTestPointOrientedBoundingBox(Vector2 point, Matrix obb_transform, Vector2 obb_half_extents)
+bool HitTestPointOrientedBoundingBox1(Vector2 point, Matrix obb_transform, Vector2 obb_half_extents)
 {
     // 1) Transform point to obb's coordinate system
     point *= MatrixInvert(obb_transform);
@@ -28,6 +28,27 @@ bool HitTestPointOrientedBoundingBox2(Vector2 point, Vector2 obb_translation, fl
         point.x >= -obb_half_extents.x && point.x <= obb_half_extents.x &&
         point.y >= -obb_half_extents.y && point.y <= obb_half_extents.y;
     return collision;
+}
+
+// Is Game Physics Cookbook Geometry2D.cpp line 66 removing the rotation only and doing the collision test in world-space!?
+bool HitTestPointOrientedBoundingBox3(Vector2 point, Vector2 obb_translation, float obb_rotation, Vector2 obb_half_extents)
+{
+    // Concept: world-space point-aabb collision by removing ROTATION but NOT TRANSLATION?
+    Vector2 point_local = point - obb_translation;
+
+    // Cancel rotation by rotating both point and box by inverse rotation
+    Matrix inv_rot = MatrixRotateZ(-obb_rotation);
+    point_local *= inv_rot;
+
+    // Apply translation to half-extents to do world-space point-aabb test
+    bool collision =
+        point.x >= -obb_half_extents.x + obb_translation.x && point.x <= obb_half_extents.x + obb_translation.x &&
+        point.y >= -obb_half_extents.y + obb_translation.y && point.y <= obb_half_extents.y + obb_translation.y;
+    return collision;
+
+    // This is slightly bugged but closest to Game Physics Cookbook algorithm
+    // I personally don't like this because I find it simpler to do a local-space collision test rather than world-space test
+    // Draw your own conclusions :)
 }
 
 void DrawOrientedBoundingBox(Matrix obb_transform, Vector2 obb_half_extents, float thick, Color color)
@@ -70,8 +91,9 @@ int main()
             DrawFPS(720, 10);
 
             Vector2 point = GetMousePosition();
-            //bool collision = HitTestPointOrientedBoundingBox(point, obb_transform, obb_extents);
-            bool collision = HitTestPointOrientedBoundingBox2(point, obb_translation, obb_rotation, obb_extents);
+            bool collision = HitTestPointOrientedBoundingBox1(point, obb_transform, obb_extents);
+            //bool collision = HitTestPointOrientedBoundingBox2(point, obb_translation, obb_rotation, obb_extents);
+            //bool collision = HitTestPointOrientedBoundingBox3(point, obb_translation, obb_rotation, obb_extents);
             DrawOrientedBoundingBox(obb_transform, obb_extents, 4.0f, collision ? RED : GREEN);
             DrawCircleV(point, 2.0f, collision ? RED : GREEN);
         EndDrawing();
