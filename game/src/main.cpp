@@ -18,6 +18,18 @@ bool HitTestPointOrientedBoundingBox(Vector2 point, Matrix obb_transform, Vector
     return collision;
 }
 
+// Question: is it better design to constrain the user to passing in translation and rotation, or allow passing in a transformation matrix directly?
+bool HitTestPointOrientedBoundingBox2(Vector2 point, Vector2 obb_translation, float obb_rotation, Vector2 obb_half_extents)
+{
+    // Marginally more optimal to manually build the inverse-matrix since we know its restrictions
+    point *= MatrixTranslate(-obb_translation.x, -obb_translation.y, 0.0f) * MatrixRotateZ(-obb_rotation);
+
+    bool collision =
+        point.x >= -obb_half_extents.x && point.x <= obb_half_extents.x &&
+        point.y >= -obb_half_extents.y && point.y <= obb_half_extents.y;
+    return collision;
+}
+
 void DrawOrientedBoundingBox(Matrix obb_transform, Vector2 obb_half_extents, float thick, Color color)
 {
     Vector2 vertices_local[4] =
@@ -46,8 +58,10 @@ int main()
     InitAudioDevice();
     SetTargetFPS(60);
 
+    Vector2 obb_translation = { 300.0f, 200.0f };
     Vector2 obb_extents = { 40.0f, 30.0f }; // Width of 80, height of 30
-    Matrix obb_transform = MatrixRotateZ(30.0f * DEG2RAD) * MatrixTranslate(300.0f, 200.0f, 0.0f);
+    float obb_rotation = 30.0f * DEG2RAD;
+    Matrix obb_transform = MatrixRotateZ(obb_rotation) * MatrixTranslate(obb_translation.x, obb_translation.y, 0.0f);
 
     while (!WindowShouldClose())
     {
@@ -56,7 +70,8 @@ int main()
             DrawFPS(720, 10);
 
             Vector2 point = GetMousePosition();
-            bool collision = HitTestPointOrientedBoundingBox(point, obb_transform, obb_extents);
+            //bool collision = HitTestPointOrientedBoundingBox(point, obb_transform, obb_extents);
+            bool collision = HitTestPointOrientedBoundingBox2(point, obb_translation, obb_rotation, obb_extents);
             DrawOrientedBoundingBox(obb_transform, obb_extents, 4.0f, collision ? RED : GREEN);
             DrawCircleV(point, 2.0f, collision ? RED : GREEN);
         EndDrawing();
